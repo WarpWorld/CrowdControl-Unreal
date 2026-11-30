@@ -687,6 +687,10 @@ void UCrowdControlSubsystem::UnregisterEffectComponent(UCrowdControlEffectCompon
 }
 
 void UCrowdControlSubsystem::StartThread() {
+	if (bLocalDevServerUnavailable) {
+		UE_LOG(LogCrowdControl, Error, TEXT("Cannot connect: the Crowd Control server could not be configured."));
+		return;
+	}
 	if (CC_CrowdControlFunction != nullptr) {
         UE_LOG(LogTemp, Warning, TEXT("Run function loaded successfully"));
 		Runnable = MakeUnique<FCrowdControlRunnable>(this);
@@ -783,6 +787,10 @@ void UCrowdControlSubsystem::LoadDLL()
     		{
     			CC_SetPublicClientKey(TCHAR_TO_UTF8(*Settings->PublicClientKey));
     		}
+			else if (CC_SetPublicClientKey == nullptr && !Settings->PublicClientKey.IsEmpty())
+			{
+				UE_LOG(LogCrowdControl, Warning, TEXT("The loaded CrowdControl.dll does not accept PublicClientKey. Verify its authentication flow before using production."));
+			}
     		else if (!Settings->ApplicationID.IsEmpty() && Settings->PublicClientKey.IsEmpty())
     		{
     			UE_LOG(LogCrowdControl, Warning, TEXT("ApplicationID is set but PublicClientKey is empty - the auth code exchange may be rejected. Set your Public Client Key in Project Settings -> CrowdControlSettings."));
@@ -807,20 +815,26 @@ void UCrowdControlSubsystem::LoadDLL()
 #endif
     		if (CC_SetLocalDevServer != nullptr)
     		{
-    			CC_SetLocalDevServer(bLocalDevServer, TCHAR_TO_UTF8(*Settings->LocalDevServerHost), Settings->LocalDevServerPort);
-    			if (bLocalDevServer)
+			if (!CC_SetLocalDevServer(bLocalDevServer, TCHAR_TO_UTF8(*Settings->LocalDevServerHost), Settings->LocalDevServerPort))
+			{
+				bLocalDevServerUnavailable = true;
+				UE_LOG(LogCrowdControl, Error, TEXT("Failed to configure the Crowd Control server. Connection disabled."));
+			}
+			else if (bLocalDevServer)
     			{
     				UE_LOG(LogCrowdControl, Log, TEXT("Using the local dev server at http://%s:%d instead of Crowd Control."), *Settings->LocalDevServerHost, Settings->LocalDevServerPort);
     			}
     		}
     		else if (bLocalDevServer)
     		{
-    			UE_LOG(LogCrowdControl, Error, TEXT("Use Local Dev Server is set but this CrowdControl.dll is too old to support it. Connecting to Crowd Control."));
+			bLocalDevServerUnavailable = true;
+			UE_LOG(LogCrowdControl, Error, TEXT("Use Local Dev Server is set but this CrowdControl.dll is too old to support it. Connection disabled."));
     		}
     	}
     }
     else
     {
+		bLocalDevServerUnavailable = true;
         UE_LOG(LogCrowdControl, Error, TEXT("Failed to load DLL %s"), *DLLPath);
     }
 	

@@ -65,3 +65,7 @@ Until then, the shared `UnrealDemo` pack works for testing.
 ## Native DLL
 
 The plugin wraps a native `CrowdControl.dll` (in `Plugins/UnrealCrowdControl/Binaries/Win64/`) that implements the Crowd Control PubSub WebSocket protocol. Its source lives in the `CrowdControlGenericPlugin` repository.
+
+Local dev mode requires a DLL built from the `CrowdControl.Client.CPP` local-dev-server branch with the boolean-returning `SetLocalDevServer` export. The bundled legacy DLL does not support local mode; the plugin refuses to connect when local mode is requested with it. The newer client uses PKCE and does not consume `PublicClientKey`, unlike the bundled legacy DLL; verify production authentication before replacing the DLL in a release.
+
+In non-Shipping builds, enable **Use Local Dev Server** in the project settings and set its host and port to match `crowdcontrol dev`. Shipping builds always use production. The local server permits custom effects even when the production pack does not have `allowCustomEffects` enabled.
