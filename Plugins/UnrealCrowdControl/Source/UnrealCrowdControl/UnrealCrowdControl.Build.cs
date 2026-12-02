@@ -25,7 +25,10 @@ public class UnrealCrowdControl : ModuleRules
 			string BaseDirectory = Path.GetFullPath(Path.Combine(ModuleDirectory, "../../"));
 			string BinariesDirectory = Path.Combine(BaseDirectory, "Binaries", "Win64");
 
-			PublicAdditionalLibraries.Add(Path.Combine(BinariesDirectory, "CrowdControl.lib"));
+			foreach (string Library in new[] { "CrowdControl.dll", "cpprest142_2_10.dll", "libssl-3-x64.dll", "libcrypto-3-x64.dll" })
+			{
+				RuntimeDependencies.Add("$(TargetOutputDir)/" + Library, Path.Combine(BinariesDirectory, Library));
+			}
 			PublicDelayLoadDLLs.Add("libssl-3-x64.dll");
 			PublicDelayLoadDLLs.Add("libcrypto-3-x64.dll");
 			PublicDelayLoadDLLs.Add("cpprest_2_10d.dll");

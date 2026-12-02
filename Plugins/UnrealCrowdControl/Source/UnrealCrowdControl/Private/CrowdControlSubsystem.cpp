@@ -11,57 +11,37 @@
 #include "Logging/LogMacros.h"
 #include "JsonUtilities.h"
 
-#include <memory>
-#include <string>
-#include <unordered_map>
-
-class __declspec(dllimport) CCEffectBase
-{
-public:
-	void ToggleSellable(bool sellable);
-	void ToggleVisible(bool visible);
-};
-
-class __declspec(dllimport) CrowdControlRunner
-{
-public:
-	static std::unordered_map<std::string, std::shared_ptr<CCEffectBase>> effects;
-};
-
 namespace
 {
-	template <typename ToggleFunction>
-	void ToggleEffectsByIDs(const TArray<FString>& EffectIDs, ToggleFunction&& Toggle, const TCHAR* ActionName)
-	{
-		auto ToggleEffect = [&Toggle, ActionName](const FString& EffectID)
-		{
-			auto EffectIt = CrowdControlRunner::effects.find(TCHAR_TO_UTF8(*EffectID));
-			if (EffectIt == CrowdControlRunner::effects.end() || !EffectIt->second)
-			{
-				UE_LOG(LogCrowdControl, Warning, TEXT("%s failed. Effect ID '%s' was not found."), ActionName, *EffectID);
-				return;
-			}
+	using ToggleEffectType = bool (*)(const char*, bool);
+	using ToggleAllEffectsType = void (*)(bool);
+	ToggleEffectType SetEffectVisibleById = nullptr;
+	ToggleEffectType SetEffectSellableById = nullptr;
+	ToggleAllEffectsType SetAllEffectsVisible = nullptr;
+	ToggleAllEffectsType SetAllEffectsSellable = nullptr;
 
-			Toggle(*EffectIt->second);
-		};
+	void ToggleEffectsByIDs(const TArray<FString>& EffectIDs, bool bEnabled,
+		ToggleEffectType Toggle, ToggleAllEffectsType ToggleAll, const TCHAR* ActionName)
+	{
+		if (!Toggle || !ToggleAll)
+		{
+			UE_LOG(LogCrowdControl, Error, TEXT("%s requires a CrowdControl.dll with effect-toggle exports."), ActionName);
+			return;
+		}
 
 		if (EffectIDs.Num() == 0)
 		{
-			for (auto& EffectPair : CrowdControlRunner::effects)
-			{
-				if (EffectPair.second)
-				{
-					Toggle(*EffectPair.second);
-				}
-			}
-
+			ToggleAll(bEnabled);
 			UE_LOG(LogCrowdControl, Log, TEXT("%s applied to all registered effects."), ActionName);
 			return;
 		}
 
 		for (const FString& EffectID : EffectIDs)
 		{
-			ToggleEffect(EffectID);
+			if (!Toggle(TCHAR_TO_UTF8(*EffectID), bEnabled))
+			{
+				UE_LOG(LogCrowdControl, Warning, TEXT("%s failed. Effect ID '%s' was not found."), ActionName, *EffectID);
+			}
 		}
 
 		UE_LOG(LogCrowdControl, Log, TEXT("%s applied to %d requested effects."), ActionName, EffectIDs.Num());
@@ -236,34 +216,22 @@ bool UCrowdControlSubsystem::GetIsJWTTokenValid()
 
 void UCrowdControlSubsystem::ShowEffectsByIDs(const TArray<FString>& EffectIDs)
 {
-	ToggleEffectsByIDs(EffectIDs, [](CCEffectBase& Effect)
-	{
-		Effect.ToggleVisible(true);
-	}, TEXT("ShowEffectsByIDs"));
+	ToggleEffectsByIDs(EffectIDs, true, SetEffectVisibleById, SetAllEffectsVisible, TEXT("ShowEffectsByIDs"));
 }
 
 void UCrowdControlSubsystem::HideEffectsByIDs(const TArray<FString>& EffectIDs)
 {
-	ToggleEffectsByIDs(EffectIDs, [](CCEffectBase& Effect)
-	{
-		Effect.ToggleVisible(false);
-	}, TEXT("HideEffectsByIDs"));
+	ToggleEffectsByIDs(EffectIDs, false, SetEffectVisibleById, SetAllEffectsVisible, TEXT("HideEffectsByIDs"));
 }
 
 void UCrowdControlSubsystem::EnableEffectsByIDs(const TArray<FString>& EffectIDs)
 {
-	ToggleEffectsByIDs(EffectIDs, [](CCEffectBase& Effect)
-	{
-		Effect.ToggleSellable(true);
-	}, TEXT("EnableEffectsByIDs"));
+	ToggleEffectsByIDs(EffectIDs, true, SetEffectSellableById, SetAllEffectsSellable, TEXT("EnableEffectsByIDs"));
 }
 
 void UCrowdControlSubsystem::DisableEffectsByIDs(const TArray<FString>& EffectIDs)
 {
-	ToggleEffectsByIDs(EffectIDs, [](CCEffectBase& Effect)
-	{
-		Effect.ToggleSellable(false);
-	}, TEXT("DisableEffectsByIDs"));
+	ToggleEffectsByIDs(EffectIDs, false, SetEffectSellableById, SetAllEffectsSellable, TEXT("DisableEffectsByIDs"));
 }
 
 // Helper function to convert FCrowdControlEffectInfo to JSON
@@ -707,8 +675,17 @@ void UCrowdControlSubsystem::LoadDLL()
 	UE_LOG(LogCrowdControl, Log, TEXT("Loading Crowd Control DLL from path: %s"), *DLLPath);
 	
     DLLHandle = FPlatformProcess::GetDllHandle(*DLLPath);	
+	if (DLLHandle == nullptr)
+	{
+		DLLPath = FPaths::Combine(FPlatformProcess::BaseDir(), TEXT("CrowdControl.dll"));
+		DLLHandle = FPlatformProcess::GetDllHandle(*DLLPath);
+	}
     if (DLLHandle != nullptr)
     {
+		SetEffectVisibleById = (ToggleEffectType)FPlatformProcess::GetDllExport(DLLHandle, TEXT("SetEffectVisibleById"));
+		SetEffectSellableById = (ToggleEffectType)FPlatformProcess::GetDllExport(DLLHandle, TEXT("SetEffectSellableById"));
+		SetAllEffectsVisible = (ToggleAllEffectsType)FPlatformProcess::GetDllExport(DLLHandle, TEXT("SetAllEffectsVisible"));
+		SetAllEffectsSellable = (ToggleAllEffectsType)FPlatformProcess::GetDllExport(DLLHandle, TEXT("SetAllEffectsSellable"));
     	CC_AddBasicEffect = (BasicEffectType)FPlatformProcess::GetDllExport(DLLHandle, TEXT("AddNewBasicEffect"));
     	CC_AddTimedEffect = (TimedEffectType)FPlatformProcess::GetDllExport(DLLHandle, TEXT("AddNewTimedEffect"));
     	CC_AddParameterEffect = (ParameterEffectType)FPlatformProcess::GetDllExport(DLLHandle, TEXT("AddNewParameterEffect"));
@@ -791,7 +768,7 @@ void UCrowdControlSubsystem::LoadDLL()
 			{
 				UE_LOG(LogCrowdControl, Warning, TEXT("The loaded CrowdControl.dll does not accept PublicClientKey. Verify its authentication flow before using production."));
 			}
-    		else if (!Settings->ApplicationID.IsEmpty() && Settings->PublicClientKey.IsEmpty())
+			else if (CC_SetPublicClientKey != nullptr && !Settings->ApplicationID.IsEmpty() && Settings->PublicClientKey.IsEmpty())
     		{
     			UE_LOG(LogCrowdControl, Warning, TEXT("ApplicationID is set but PublicClientKey is empty - the auth code exchange may be rejected. Set your Public Client Key in Project Settings -> CrowdControlSettings."));
     		}
@@ -801,14 +778,12 @@ void UCrowdControlSubsystem::LoadDLL()
     			CC_SetAutoStartSession(Settings->bStartSessionAutomatically);
     		}
 
-    		// The local dev server (`crowdcontrol dev`) is for development only: a Shipping build
-    		// always connects to Crowd Control, whatever the setting says. The DLL stays loaded
-    		// between Play In Editor runs, so it is told either way.
-#if UE_BUILD_SHIPPING
+			// The DLL stays loaded between Play In Editor runs, so configure it either way.
+#if UE_BUILD_SHIPPING || UE_BUILD_TEST || (!WITH_EDITOR && !UE_BUILD_DEVELOPMENT)
     		const bool bLocalDevServer = false;
     		if (Settings->bUseLocalDevServer)
     		{
-    			UE_LOG(LogCrowdControl, Warning, TEXT("Use Local Dev Server is set but this is a Shipping build. Connecting to Crowd Control."));
+				UE_LOG(LogCrowdControl, Warning, TEXT("Use Local Dev Server requires an editor or development build. Connecting to Crowd Control."));
     		}
 #else
     		const bool bLocalDevServer = Settings->bUseLocalDevServer;

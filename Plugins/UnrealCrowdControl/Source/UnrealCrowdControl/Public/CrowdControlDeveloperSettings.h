@@ -27,8 +27,7 @@ public:
 	UPROPERTY(config, EditAnywhere, Category=Config, meta=(Categories="Config"))
 	FString ApplicationID = "";
 
-	// Public Client Key issued with your Application (also called the app secret).
-	// Sent with the auth-code token exchange. Safe to ship in a client build.
+	// Legacy DLLs may use this public client key; the bundled PKCE client does not.
 	UPROPERTY(config, EditAnywhere, Category=Config, meta=(Categories="Config"))
 	FString PublicClientKey = "";
 
@@ -38,7 +37,7 @@ public:
 
 	// Connect to the local dev server started with `crowdcontrol dev` instead of Crowd Control.
 	// It runs on your own machine and gives you a simulated viewer menu to send effects from,
-	// with no account and nothing reaching the live service. Ignored in Shipping builds.
+	// with no account and nothing reaching the live service. Editor and development builds only.
 	UPROPERTY(config, EditAnywhere, Category="Local Dev Server", meta=(DisplayName="Use Local Dev Server"))
 	bool bUseLocalDevServer = false;
 
