@@ -30,11 +30,10 @@ This branch supports Unreal Engine **5.0–5.4** (Win64). For UE 4.27 support, c
 GamePackID=UnrealDemo
 GameName=Unreal Demo
 ApplicationID=your-app-id
-PublicClientKey=your-public-client-key
 bStartSessionAutomatically=True
 ```
 
-`GamePackID`/`GameName` identify your effect pack (`UnrealDemo` is the shared testing pack). `ApplicationID` and `PublicClientKey` are issued by Crowd Control when you register your application; when set, connecting uses the auth-code flow instead of the platform login prompt.
+`GamePackID`/`GameName` identify your effect pack (`UnrealDemo` is the shared testing pack). `ApplicationID` is issued by Crowd Control when you register your application; when set, connecting uses the PKCE auth-code flow instead of the platform login prompt. `PublicClientKey` is only used by older DLLs that support it.
 
 3. Call `Connect` on the `CrowdControlSubsystem`, display the code/URL from `OnAuthCodeReceived`, and you're live once the viewer authorizes.
 
@@ -46,7 +45,7 @@ Both are issued by the Crowd Control team - see [Submitting your Effect Pack](ht
 
 1. Build your effect menu and call `PrintEffectsToJsonFile` to generate `Saved/CCMenu.json`.
 2. Join the [Warp World Discord](https://discord.com/invite/warpworld), pick "Community Developer", and post in #cc-developers. or email developer@crowdcontrol.live
-3. Send over your `CCMenu.json` and project name. You'll receive your **GamePackID**, plus an **ApplicationID** and **PublicClientKey** for the auth-code login flow.
+3. Send over your `CCMenu.json` and project name. You'll receive your **GamePackID** and **ApplicationID** for the auth-code login flow.
 
 Until then, the shared `UnrealDemo` pack works for testing.
 
@@ -64,4 +63,8 @@ Until then, the shared `UnrealDemo` pack works for testing.
 
 ## Native DLL
 
-The plugin wraps a native `CrowdControl.dll` (in `Plugins/UnrealCrowdControl/Binaries/Win64/`) that implements the Crowd Control PubSub WebSocket protocol. Its source lives in the `CrowdControlGenericPlugin` repository.
+The plugin wraps a native `CrowdControl.dll` (in `Plugins/UnrealCrowdControl/Binaries/Win64/`) that implements the Crowd Control PubSub WebSocket protocol. Its source lives in the `CrowdControl.Client.CPP` repository.
+
+The bundled DLL is built from the `CrowdControl.Client.CPP` local-dev-server branch and supports the boolean-returning `SetLocalDevServer` export. It uses PKCE rather than `PublicClientKey` for application authentication. If an older DLL is substituted, the plugin refuses to connect when local mode is requested, and effect-toggle functions require a DLL with the corresponding exports. Production authentication with this DLL still requires integration verification before release.
+
+In editor or development builds, enable **Use Local Dev Server** in the project settings and set its host and port to match `crowdcontrol dev`. Shipping and Test builds always use production. The local server permits custom effects even when the production pack does not have `allowCustomEffects` enabled.
